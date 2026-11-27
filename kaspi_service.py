@@ -26,9 +26,29 @@ def process_product(request_data):
         }
 
         product_price, merchant_name = get_info_about_product(url, headers, payload)
+        compare_prices(db_product_id, product_price, conninfo)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
         print(product_price, merchant_name)
         time.sleep(2)
+
+def compare_prices(db_product_id, new_price, conninfo):
+    sql = """
+    SELECT price FROM price_history
+    WHERE product_id = %s
+    ORDER BY recorded_at DESC, id DESC
+    LIMIT 1;
+"""
+    with psycopg.connect(conninfo) as conn:
+         with conn.cursor() as cur:
+              cur.execute(sql, (db_product_id,))
+              old_price = cur.fetchone()
+              if old_price is None:
+                   return False
+              if old_price[0] - 1 > new_price:
+                   print("Цена сейчас ниже")
+                   return True
+              return False
+
 
 def write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo):
      sql =  """
