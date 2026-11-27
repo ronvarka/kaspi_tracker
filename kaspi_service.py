@@ -25,19 +25,28 @@ def process_product(request_data):
             "sortOption": "PRICE",
         }
 
-        product_info = get_info_about_product(url, headers, payload)
-        print(product_info)
+        product_price, merchant_name = get_info_about_product(url, headers, payload)
+        write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
+        print(product_price, merchant_name)
         time.sleep(2)
 
-def get_info_about_product(url, headers, payload):
+def write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo):
+     sql =  """
+     INSERT INTO price_history (product_id, price, merchant_name)
+     VALUES (%s, %s, %s);
+     """
+
+     with psycopg.connect(conninfo) as conn:
+          with conn.cursor() as cur:
+               cur.execute(sql, (db_product_id, product_price, merchant_name))
+
+def get_info_about_product(url, headers, payload) -> tuple:
         r = requests.post(url, headers=headers, json=payload, timeout=10)
         print(r.status_code)
         product_info_raw = r.json()["offers"][0]
         product_price = product_info_raw["price"]
         merchant_name = product_info_raw["merchantName"]
         return (int(product_price), merchant_name)
-
-
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
@@ -49,7 +58,6 @@ def get_data_from_table(conninfo) -> list[tuple]:
             return cur.fetchall()
 
 if __name__ == "__main__":
-    request_data = get_data_from_table(conninfo)
-    process_product(request_data)
-
-
+        request_data = get_data_from_table(conninfo)
+        process_product(request_data)
+        
