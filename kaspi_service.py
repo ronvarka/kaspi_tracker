@@ -4,8 +4,9 @@ import time
 
 conninfo = "postgresql://postgres:1590@localhost:5432/kaspi_tracker"
 
-def get_info_about_product(request_data):
+def process_product(request_data):
     for request_product in request_data:
+        db_product_id = request_product[0]
         product_id = request_product[1]
         referer_url = request_product[3]
         payload_cityId = request_product[2]
@@ -17,24 +18,31 @@ def get_info_about_product(request_data):
             }
         
         payload = {
-            "cityId" : payload_cityId,
+            "cityId": payload_cityId,
             "id": product_id,
             "limit": 5,
             "page": 0,
             "sortOption": "PRICE",
         }
 
+        product_info = get_info_about_product(url, headers, payload)
+        print(product_info)
+        time.sleep(2)
+
+def get_info_about_product(url, headers, payload):
         r = requests.post(url, headers=headers, json=payload, timeout=10)
         print(r.status_code)
-        print(r.json()["offers"][0])
-        time.sleep(2)
+        product_info_raw = r.json()["offers"][0]
+        product_price = product_info_raw["price"]
+        merchant_name = product_info_raw["merchantName"]
+        return (int(product_price), merchant_name)
+
 
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
           SELECT * FROM products;
 """
-
     with psycopg.connect(conninfo) as conn:
         with conn.cursor() as cur:
             cur.execute(sql)
@@ -42,6 +50,6 @@ def get_data_from_table(conninfo) -> list[tuple]:
 
 if __name__ == "__main__":
     request_data = get_data_from_table(conninfo)
-    get_info_about_product(request_data)
+    process_product(request_data)
 
 
