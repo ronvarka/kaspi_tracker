@@ -1,8 +1,14 @@
+import time
+import random
+import threading
+
 import requests
 import psycopg
-import time
 
-conninfo = "postgresql://postgres:1590@localhost:5432/kaspi_tracker"
+import notifier
+from config import Config
+
+conninfo = Config.CONN_URL
 
 def process_product(request_data):
     for request_product in request_data:
@@ -29,7 +35,7 @@ def process_product(request_data):
         compare_prices(db_product_id, product_price, conninfo)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
         print(product_price, merchant_name)
-        time.sleep(2)
+        time.sleep(random.uniform(1, 2))
 
 def compare_prices(db_product_id, new_price, conninfo):
     sql = """
@@ -46,9 +52,9 @@ def compare_prices(db_product_id, new_price, conninfo):
                    return False
               if old_price[0] - 1 > new_price:
                    print("Цена сейчас ниже")
+                   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
                    return True
               return False
-
 
 def write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo):
      sql =  """
@@ -78,6 +84,11 @@ def get_data_from_table(conninfo) -> list[tuple]:
             return cur.fetchall()
 
 if __name__ == "__main__":
+    bot_thread = threading.Thread(target=notifier.start_bot, daemon=True)
+    bot_thread.start()
+
+    while True:
         request_data = get_data_from_table(conninfo)
         process_product(request_data)
+        time.sleep(2)
         
