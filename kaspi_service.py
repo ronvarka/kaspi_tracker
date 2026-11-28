@@ -1,6 +1,6 @@
 import time
 import random
-import threading
+import logging
 
 import requests
 import psycopg
@@ -9,6 +9,7 @@ import notifier
 from config import Config
 
 conninfo = Config.CONN_URL
+logger = logging.getLogger(__name__)
 
 def process_product(request_data):
     for request_product in request_data:
@@ -32,11 +33,14 @@ def process_product(request_data):
         }
 
         product_price, merchant_name, product_name = get_info_about_product(url, headers, payload)
-        print(product_name)
+        if any(x is None for x in (product_price, merchant_name, product_name)):
+            logger.warning("Не удалось получить данные по товару product_id=%s", product_id)
+            continue
+        # print(product_name)
         is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conninfo)
-        print(is_price_dropped, prev_price)
+        # print(is_price_dropped, prev_price)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
-        print(product_price, merchant_name)
+        # print(product_price, merchant_name)
         time.sleep(random.uniform(1, 2))
 
         if is_price_dropped:
@@ -56,46 +60,61 @@ def compare_prices(db_product_id, new_price, conninfo):
     ORDER BY recorded_at DESC, id DESC
     LIMIT 1;
 """
-    with psycopg.connect(conninfo) as conn:
-         with conn.cursor() as cur:
-              cur.execute(sql, (db_product_id,))
-              old_price = cur.fetchone()
-              if old_price is None:
-                   return False, None
-            #   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-              if old_price[0] + 1 > new_price:
-                   print("Цена сейчас ниже")
-                   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-                   return True, old_price[0]
-              return False, old_price[0]
+    try:
+        with psycopg.connect(conninfo) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, (db_product_id,))
+                old_price = cur.fetchone()
+                if old_price is None:
+                    return False, None
+                #   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+                if old_price[0] > new_price:
+                    #    print("Цена сейчас ниже")
+                    #    print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+                    return True, old_price[0]
+                return False, old_price[0]
+    except Exception:
+        logger.exception("Ошибка при чтении последней записи цены товара")
+        return False, None
 
 def write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo):
-     sql =  """
-     INSERT INTO price_history (product_id, price, merchant_name)
-     VALUES (%s, %s, %s);
-     """
-
-     with psycopg.connect(conninfo) as conn:
-          with conn.cursor() as cur:
-               cur.execute(sql, (db_product_id, product_price, merchant_name))
+    sql =  """
+    INSERT INTO price_history (product_id, price, merchant_name)
+    VALUES (%s, %s, %s);
+    """
+    try:
+        with psycopg.connect(conninfo) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, (db_product_id, product_price, merchant_name))
+    except Exception:
+        logger.exception("Ошибка при внесении данных в базу данных price_history")
 
 def get_info_about_product(url, headers, payload) -> tuple:
-        r = requests.post(url, headers=headers, json=payload, timeout=10)
-        print(r.status_code)
-        product_info_raw = r.json()["offers"][0]
-        product_price = product_info_raw["price"]
-        merchant_name = product_info_raw["merchantName"]
-        product_name = product_info_raw["title"]
-        return (int(product_price), merchant_name, product_name)
+        try:
+            r = requests.post(url, headers=headers, json=payload, timeout=10)
+            # print(r.status_code)
+            product_info_raw = r.json()["offers"][0]
+            product_price = product_info_raw["price"]
+            merchant_name = product_info_raw["merchantName"]
+            product_name = product_info_raw["title"]
+            return (int(product_price), merchant_name, product_name)
+        except Exception:
+             logger.exception("Ошибка при чтении данных из страницы")
+             return (None, None, None)
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
           SELECT * FROM products;
 """
-    with psycopg.connect(conninfo) as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql)
-            return cur.fetchall()
+    try:
+        with psycopg.connect(conninfo) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                return cur.fetchall()
+    except Exception:
+         logger.exception("Ошибка при выполнении запроса")
+         return []
+         
 
 if __name__ == "__main__":
     while True:
