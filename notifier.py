@@ -1,23 +1,31 @@
-import asyncio
-import logging
-
-from aiogram import Dispatcher, Bot
-from aiogram.filters import CommandStart
-from aiogram.types import Message
-
+import requests
 from config import Config
 
-dp = Dispatcher()
-
-@dp.message(CommandStart()) 
-async def start(message: Message) -> None:
-    await message.answer(f"Hello, {message.from_user.full_name}!")
-
-async def main() -> None:
-    bot = Bot(token=Config.BOT_TOKEN)
-    await dp.start_polling(bot, handle_signals=False)
-
-
-def start_bot():
-    logging.basicConfig(level=logging.INFO)
-    asyncio.run(main())
+def send_drop_alert(
+        product_name: str,
+        old_price: int | float,
+        new_price: int | float,
+        merchant_name: str,
+        referer_url: str,
+) -> None:
+    if new_price:
+        ratio = old_price / new_price
+    text = (
+        f"На товар {product_name} упала цена\n"
+        f"Было: {old_price} Стало {new_price}\n"
+        f"Цена упала в {ratio:.2f} раза\n"
+        f"Магазин: {merchant_name}\n"
+        f"Ссылка на товар: {referer_url}"
+    )
+    url = f"https://api.telegram.org/bot{Config.BOT_TOKEN}/sendMessage"
+    try:
+        print(requests.post(
+            url,
+            json={
+                "chat_id": Config.CHAT_ID,
+                "text": text,
+            },
+            timeout=10
+        ).text)
+    except requests.RequestException as err:
+        print(f"Не удалось отправить сообщение: {err}")

@@ -31,11 +31,23 @@ def process_product(request_data):
             "sortOption": "PRICE",
         }
 
-        product_price, merchant_name = get_info_about_product(url, headers, payload)
-        compare_prices(db_product_id, product_price, conninfo)
+        product_price, merchant_name, product_name = get_info_about_product(url, headers, payload)
+        print(product_name)
+        is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conninfo)
+        print(is_price_dropped, prev_price)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
         print(product_price, merchant_name)
         time.sleep(random.uniform(1, 2))
+
+        if is_price_dropped:
+             notifier.send_drop_alert(
+                  product_name=product_name,
+                  old_price=prev_price,
+                  new_price=product_price,
+                  merchant_name=merchant_name,
+                  referer_url=referer_url,
+             )
+             
 
 def compare_prices(db_product_id, new_price, conninfo):
     sql = """
@@ -49,12 +61,13 @@ def compare_prices(db_product_id, new_price, conninfo):
               cur.execute(sql, (db_product_id,))
               old_price = cur.fetchone()
               if old_price is None:
-                   return False
-              if old_price[0] - 1 > new_price:
+                   return False, None
+            #   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+              if old_price[0] + 1 > new_price:
                    print("Цена сейчас ниже")
                    print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-                   return True
-              return False
+                   return True, old_price[0]
+              return False, old_price[0]
 
 def write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo):
      sql =  """
@@ -72,7 +85,8 @@ def get_info_about_product(url, headers, payload) -> tuple:
         product_info_raw = r.json()["offers"][0]
         product_price = product_info_raw["price"]
         merchant_name = product_info_raw["merchantName"]
-        return (int(product_price), merchant_name)
+        product_name = product_info_raw["title"]
+        return (int(product_price), merchant_name, product_name)
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
@@ -84,9 +98,6 @@ def get_data_from_table(conninfo) -> list[tuple]:
             return cur.fetchall()
 
 if __name__ == "__main__":
-    bot_thread = threading.Thread(target=notifier.start_bot, daemon=True)
-    bot_thread.start()
-
     while True:
         request_data = get_data_from_table(conninfo)
         process_product(request_data)
