@@ -9,10 +9,15 @@ import psycopg
 
 import notifier
 from config import Config
-
+# CONFIG
 conninfo = Config.CONN_URL
 debug = Config.DEBUG_MODE
+PRICE_DROP_THRESHOLD = 0.7
 
+# Needs for save actual price product_id
+price_cache = {}
+
+# Logging config
 formatter = logging.Formatter(
     fmt="%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
@@ -37,6 +42,7 @@ root_logger.addHandler(file_handler)
 
 logger = logging.getLogger(__name__)
 
+# MAIN func
 def process_product(request_data, conn):
     for request_product in request_data:
         db_product_id = request_product[0]
@@ -57,6 +63,11 @@ def process_product(request_data, conn):
             "page": 0,
             "sortOption": "PRICE",
         }
+        # init price_cache
+        try:
+            price_cache[product_id]
+        except KeyError:
+            price_cache[product_id] = None
 
         product_price, merchant_name, product_name = get_info_about_product(url, headers, payload)
         if any(x is None for x in (product_price, merchant_name, product_name)):
@@ -65,12 +76,14 @@ def process_product(request_data, conn):
             time.sleep(random.uniform(0.25, 0.3))
             continue
 
-        is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conn)
+        is_price_dropped, prev_price = compare_prices(db_product_id, product_id, product_price, conn)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conn)
         if debug:
             print(product_name)
             print(is_price_dropped, product_price, prev_price)
             print(merchant_name)
+
+        price_cache[product_id] = product_price
         time.sleep(random.uniform(0.25, 0.3))
 
         if is_price_dropped:
@@ -81,22 +94,26 @@ def process_product(request_data, conn):
                   merchant_name=merchant_name,
                   referer_url=referer_url,
              )
-             
 
-def compare_prices(db_product_id, new_price, conn):
+# compare old and new prices
+def compare_prices(db_product_id, product_id, new_price, conn) -> tuple[bool, int | None]: 
+    # Needs for optimization for SELECT in PostgreSQL
+    if price_cache[product_id] == new_price: # if previous price in price_cache equals new price
+        return False, new_price
     sql = """
     SELECT price FROM price_history
     WHERE product_id = %s AND price > 0
     ORDER BY recorded_at DESC, id DESC
     LIMIT 1;
 """
+# Ignore -1 records (logged when the product is out of stock or request fails)
     try:
         with conn.cursor() as cur:
             cur.execute(sql, (db_product_id,))
             old_price = cur.fetchone()
             if old_price is None:
                 return False, None
-            if old_price[0] - 10 > new_price:
+            if old_price[0] * PRICE_DROP_THRESHOLD > new_price: # Can be old_price[0] - 100 > new_price: for example
                 return True, old_price[0]
             return False, old_price[0]
     except Exception:
@@ -117,6 +134,7 @@ def write_info_in_price_history(db_product_id, product_price, merchant_name, con
         conn.rollback()
         logger.exception("Ошибка при внесении данных в базу данных price_history")
 
+# Sent POST request for get info about product
 def get_info_about_product(url, headers, payload) -> tuple:
     try:
         r = requests.post(url, headers=headers, json=payload, timeout=10)
@@ -146,6 +164,8 @@ def get_data_from_table(conn) -> list[tuple]:
          logger.exception("Ошибка при получении данных из таблицы products")
          return []
 
+# Func for add product from product kaspi link
+# Example: https://kaspi.kz/shop/p/apple-iphone-17-256gb-nanosim-esim-chernyi-145466647/?c=710000000
 def add_product_in_table(referer_url):
     try:
         city_id = "710000000"
@@ -166,6 +186,7 @@ def add_product_in_table(referer_url):
     except Exception:
         logger.exception("Ошибка при внесении данных в базу данных products")
 
+# Program begin
 if __name__ == "__main__":
     logger.info("Программа запущена!")
     print("Введите 1 для запуска основной программы \nВведите 2 для внесения данных о товарах в products")

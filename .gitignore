@@ -2,3 +2,5 @@ config.py
 __pycache__/
 notifier_old.py
 tracker.log
+*.log
+*.log.*
