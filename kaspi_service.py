@@ -1,6 +1,8 @@
 import time
 import random
 import logging
+from logging.handlers import TimedRotatingFileHandler
+import re
 
 import requests
 import psycopg
@@ -9,6 +11,29 @@ import notifier
 from config import Config
 
 conninfo = Config.CONN_URL
+
+formatter = logging.Formatter(
+    fmt="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+
+root_logger = logging.getLogger()
+root_logger.setLevel(logging.INFO)
+
+console_handler = logging.StreamHandler()
+console_handler.setFormatter(formatter)
+
+file_handler = TimedRotatingFileHandler(
+    "tracker.log",
+    when="midnight",
+    interval=1,
+    backupCount=7,
+    encoding="utf-8",
+)
+file_handler.setFormatter(formatter)
+root_logger.addHandler(console_handler)
+root_logger.addHandler(file_handler)
+
 logger = logging.getLogger(__name__)
 
 def process_product(request_data):
@@ -35,13 +60,14 @@ def process_product(request_data):
         product_price, merchant_name, product_name = get_info_about_product(url, headers, payload)
         if any(x is None for x in (product_price, merchant_name, product_name)):
             logger.warning("Не удалось получить данные по товару product_id=%s", product_id)
+            write_info_in_price_history(db_product_id, -1, merchant_name, conninfo)
             continue
-        # print(product_name)
+        #print(product_name)
         is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conninfo)
-        # print(is_price_dropped, prev_price)
+        #print(is_price_dropped, prev_price)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
-        # print(product_price, merchant_name)
-        time.sleep(random.uniform(1, 2))
+        #print(product_price, merchant_name)
+        time.sleep(random.uniform(0.3, 0.8))
 
         if is_price_dropped:
              notifier.send_drop_alert(
@@ -56,7 +82,7 @@ def process_product(request_data):
 def compare_prices(db_product_id, new_price, conninfo):
     sql = """
     SELECT price FROM price_history
-    WHERE product_id = %s
+    WHERE product_id = %s AND price > 0
     ORDER BY recorded_at DESC, id DESC
     LIMIT 1;
 """
@@ -67,10 +93,10 @@ def compare_prices(db_product_id, new_price, conninfo):
                 old_price = cur.fetchone()
                 if old_price is None:
                     return False, None
-                #   print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-                if old_price[0] > new_price:
-                    #    print("Цена сейчас ниже")
-                    #    print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+                # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+                if old_price[0] * 0.95 > new_price:
+                    # print("Цена сейчас ниже")
+                    # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
                     return True, old_price[0]
                 return False, old_price[0]
     except Exception:
@@ -98,9 +124,12 @@ def get_info_about_product(url, headers, payload) -> tuple:
             merchant_name = product_info_raw["merchantName"]
             product_name = product_info_raw["title"]
             return (int(product_price), merchant_name, product_name)
+        except IndexError:
+            logger.warning("Товара нет в наличии!")
+            return (None, "not_available", None)
         except Exception:
-             logger.exception("Ошибка при чтении данных из страницы")
-             return (None, None, None)
+            logger.exception("Ошибка при чтении данных из страницы")
+            return (None, None, None)
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
@@ -112,13 +141,48 @@ def get_data_from_table(conninfo) -> list[tuple]:
                 cur.execute(sql)
                 return cur.fetchall()
     except Exception:
-         logger.exception("Ошибка при выполнении запроса")
+         logger.exception("Ошибка при получении данных из таблицы products")
          return []
-         
+
+def add_product_in_table(referer_url):
+    try:
+        city_id = "710000000"
+        match = re.search(r"/([^/]+)-(\d+)/?$", referer_url.split("?")[0])
+        title = match.group(1).replace("-", " ")
+        product_code = match.group(2)
+        print(title, product_code)
+        sql = """
+        INSERT INTO products (product_code, city_id, referer_url, title)
+        SELECT %s, %s, %s, %s
+        WHERE NOT EXISTS (
+            SELECT 1 FROM products WHERE product_code = %s
+        );
+        """
+        with psycopg.connect(conninfo) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, (product_code, city_id, referer_url, title, product_code))
+    except Exception:
+        logger.exception("Ошибка при внесении данных в базу данных products")
 
 if __name__ == "__main__":
-    while True:
-        request_data = get_data_from_table(conninfo)
-        process_product(request_data)
-        time.sleep(2)
+    print("Введите 1 для запуска основной программы \nВведите 2 для внесения данных о товарах в products")
+    answer = input()
+
+    if answer == "1":
+        while True:
+            request_data = get_data_from_table(conninfo)
+            process_product(request_data)
+            time.sleep(2)
+
+    if answer == "2":
+        print("Для выхода из программы введите любой символ")
+        while True:
+            answer = input("Cсылка:")
+            if answer[:16] == "https://kaspi.kz":
+                add_product_in_table(answer)
+                continue
+            break
+            
+
+
         
