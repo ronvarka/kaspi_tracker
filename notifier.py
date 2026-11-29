@@ -23,13 +23,13 @@ def send_drop_alert(
         )
         url = f"https://api.telegram.org/bot{Config.BOT_TOKEN}/sendMessage"
         try:
-            print(requests.post(
+            requests.post(
                 url,
                 json={
                     "chat_id": Config.CHAT_ID,
                     "text": text,
                 },
                 timeout=10
-            ).text)
+            )
         except Exception:
             logger.exception("Не удалось отправить сообщение в бот")

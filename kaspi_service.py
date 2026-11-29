@@ -13,7 +13,7 @@ from config import Config
 conninfo = Config.CONN_URL
 
 formatter = logging.Formatter(
-    fmt="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    fmt="%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
@@ -61,13 +61,14 @@ def process_product(request_data):
         if any(x is None for x in (product_price, merchant_name, product_name)):
             logger.warning("Не удалось получить данные по товару product_id=%s", product_id)
             write_info_in_price_history(db_product_id, -1, merchant_name, conninfo)
+            time.sleep(random.uniform(0.25, 0.3))
             continue
         #print(product_name)
         is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conninfo)
         #print(is_price_dropped, prev_price)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conninfo)
         #print(product_price, merchant_name)
-        time.sleep(random.uniform(0.3, 0.8))
+        time.sleep(random.uniform(0.25, 0.3))
 
         if is_price_dropped:
              notifier.send_drop_alert(
@@ -94,7 +95,7 @@ def compare_prices(db_product_id, new_price, conninfo):
                 if old_price is None:
                     return False, None
                 # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-                if old_price[0] * 0.95 > new_price:
+                if old_price[0] * 0.99 > new_price:
                     # print("Цена сейчас ниже")
                     # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
                     return True, old_price[0]
@@ -128,12 +129,13 @@ def get_info_about_product(url, headers, payload) -> tuple:
             logger.warning("Товара нет в наличии!")
             return (None, "not_available", None)
         except Exception:
-            logger.exception("Ошибка при чтении данных из страницы")
+            logger.exception("Ошибка при чтении данных из страницы product_id: %s", payload["id"])
             return (None, None, None)
 
 def get_data_from_table(conninfo) -> list[tuple]:
     sql = """
-          SELECT * FROM products;
+          SELECT * FROM products
+          WHERE is_active = TRUE;
 """
     try:
         with psycopg.connect(conninfo) as conn:
@@ -165,14 +167,15 @@ def add_product_in_table(referer_url):
         logger.exception("Ошибка при внесении данных в базу данных products")
 
 if __name__ == "__main__":
+    logger.info("Программа запущена!")
     print("Введите 1 для запуска основной программы \nВведите 2 для внесения данных о товарах в products")
     answer = input()
 
     if answer == "1":
         while True:
+            logger.info("Круг запущен!")
             request_data = get_data_from_table(conninfo)
             process_product(request_data)
-            time.sleep(2)
 
     if answer == "2":
         print("Для выхода из программы введите любой символ")
@@ -182,7 +185,3 @@ if __name__ == "__main__":
                 add_product_in_table(answer)
                 continue
             break
-            
-
-
-        
