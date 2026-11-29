@@ -11,6 +11,7 @@ import notifier
 from config import Config
 
 conninfo = Config.CONN_URL
+debug = Config.DEBUG_MODE
 
 formatter = logging.Formatter(
     fmt="%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
@@ -63,11 +64,13 @@ def process_product(request_data, conn):
             write_info_in_price_history(db_product_id, -1, merchant_name, conn)
             time.sleep(random.uniform(0.25, 0.3))
             continue
-        #print(product_name)
+
         is_price_dropped, prev_price = compare_prices(db_product_id, product_price, conn)
-        #print(is_price_dropped, prev_price)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conn)
-        #print(product_price, merchant_name)
+        if debug:
+            print(product_name)
+            print(is_price_dropped, product_price, prev_price)
+            print(merchant_name)
         time.sleep(random.uniform(0.25, 0.3))
 
         if is_price_dropped:
@@ -93,10 +96,7 @@ def compare_prices(db_product_id, new_price, conn):
             old_price = cur.fetchone()
             if old_price is None:
                 return False, None
-            # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
-            if old_price[0] * 0.99 > new_price:
-                # print("Цена сейчас ниже")
-                # print(f"Старая цена: {old_price[0]} \nНовая цена: {new_price}")
+            if old_price[0] - 10 > new_price:
                 return True, old_price[0]
             return False, old_price[0]
     except Exception:
@@ -118,20 +118,19 @@ def write_info_in_price_history(db_product_id, product_price, merchant_name, con
         logger.exception("Ошибка при внесении данных в базу данных price_history")
 
 def get_info_about_product(url, headers, payload) -> tuple:
-        try:
-            r = requests.post(url, headers=headers, json=payload, timeout=10)
-            # print(r.status_code)
-            product_info_raw = r.json()["offers"][0]
-            product_price = product_info_raw["price"]
-            merchant_name = product_info_raw["merchantName"]
-            product_name = product_info_raw["title"]
-            return (int(product_price), merchant_name, product_name)
-        except IndexError:
-            logger.warning("Товара нет в наличии!")
-            return (None, "not_available", None)
-        except Exception:
-            logger.exception("Ошибка при чтении данных из страницы product_id: %s", payload["id"])
-            return (None, None, None)
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=10)
+        product_info_raw = r.json()["offers"][0]
+        product_price = product_info_raw["price"]
+        merchant_name = product_info_raw["merchantName"]
+        product_name = product_info_raw["title"]
+        return (int(product_price), merchant_name, product_name)
+    except IndexError:
+        logger.warning("Товара нет в наличии!")
+        return (None, "not_available", None)
+    except Exception:
+        logger.exception("Ошибка при чтении данных из страницы product_id: %s", payload["id"])
+        return (None, None, None)
 
 def get_data_from_table(conn) -> list[tuple]:
     sql = """

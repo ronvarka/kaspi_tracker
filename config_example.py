@@ -5,3 +5,4 @@ class Config:
     CHAT_ID = "USER_CHAT_ID"
     # kaspi_service
     CONN_URL = "postgresql://<USER>:<PASSWORD>@<HOST>:<PORT>/<BD_NAME>"
+    DEBUG_MODE = False
