@@ -10,8 +10,8 @@ import psycopg
 import notifier
 from config import Config
 # CONFIG
-conninfo = Config.CONN_URL
-debug = Config.DEBUG_MODE
+CONNINFO = Config.CONN_URL
+DEBIG = Config.DEBUG_MODE
 PRICE_DROP_THRESHOLD = 0.7
 
 # Needs for save actual price product_id
@@ -78,7 +78,7 @@ def process_product(request_data, conn):
 
         is_price_dropped, prev_price = compare_prices(db_product_id, product_id, product_price, conn)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conn)
-        if debug:
+        if DEBIG:
             print(product_name)
             print(is_price_dropped, product_price, prev_price)
             print(merchant_name)
@@ -180,7 +180,7 @@ def add_product_in_table(referer_url):
             SELECT 1 FROM products WHERE product_code = %s
         );
         """
-        with psycopg.connect(conninfo) as conn:
+        with psycopg.connect(CONNINFO) as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, (product_code, city_id, referer_url, title, product_code))
     except Exception:
@@ -195,7 +195,7 @@ if __name__ == "__main__":
     if answer == "1":
         while True:
             try:
-                with psycopg.connect(conninfo) as conn:
+                with psycopg.connect(CONNINFO) as conn:
                     logger.info("Круг запущен!")
                     request_data = get_data_from_table(conn)
                     process_product(request_data, conn)
