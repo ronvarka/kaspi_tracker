@@ -11,7 +11,7 @@ import notifier
 from config import Config
 # CONFIG
 CONNINFO = Config.CONN_URL
-DEBIG = Config.DEBUG_MODE
+DEBUG = Config.DEBUG_MODE
 PRICE_DROP_THRESHOLD = 0.7
 
 # Needs for save actual price product_id
@@ -78,7 +78,7 @@ def process_product(request_data, conn):
 
         is_price_dropped, prev_price = compare_prices(db_product_id, product_id, product_price, conn)
         write_info_in_price_history(db_product_id, product_price, merchant_name, conn)
-        if DEBIG:
+        if DEBUG:
             print(product_name)
             print(is_price_dropped, product_price, prev_price)
             print(merchant_name)
@@ -168,7 +168,7 @@ def get_data_from_table(conn) -> list[tuple]:
 # Example: https://kaspi.kz/shop/p/apple-iphone-17-256gb-nanosim-esim-chernyi-145466647/?c=710000000
 def add_product_in_table(referer_url):
     try:
-        city_id = "710000000"
+        city_id = "710000000" # Change if your city not Astana
         match = re.search(r"/([^/]+)-(\d+)/?$", referer_url.split("?")[0])
         title = match.group(1).replace("-", " ")
         product_code = match.group(2)
