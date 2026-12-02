@@ -20,7 +20,7 @@
 
 ### 1. Клонирование и установка зависимостей
 ```bash
-git clone https://github.com
+git clone https://github.com/ronvarka/kaspi_tracker
 cd kaspi_tracker
 python -m venv .venv
 source .venv/bin/activate  # для Windows: .venv\Scripts\activate
@@ -37,9 +37,9 @@ psql -U kaspi_user -d kaspi_tracker -f schema.sql
 ```
 
 ### 3. Настройка конфигурации
-1. Скопируйте файл-шаблон `config.example.py` и переименуйте его в `config.py`:
+1. Скопируйте файл-шаблон `config_example.py` и переименуйте его в `config.py`:
    ```bash
-   cp config.example.py config.py
+   cp config_example.py config.py
    ```
 2. Откройте `config.py` и заполните параметры:
    * `BOT_TOKEN` — токен вашего Telegram-бота, полученный у `@BotFather`.
@@ -47,12 +47,12 @@ psql -U kaspi_user -d kaspi_tracker -f schema.sql
    * `CONN_URL` — строка подключения к PostgreSQL в формате `postgresql://пользователь:пароль@хост:порт/имя_бд`.
    * `DEBUG_MODE` — установите `True`, если нужно выводить подробную отладочную информацию о ценах в консоль.
 
-> **Примечание:** В файле `kaspi_tracker.py` переменная `PRICE_DROP_THRESHOLD` задаёт коэффициент срабатывания уведомления (например, `0.7` означает оповещение при падении цены более чем на 30%).
+> **Примечание:** В файле `kaspi_service.py` переменная `PRICE_DROP_THRESHOLD` задаёт коэффициент срабатывания уведомления (например, `0.7` означает оповещение при падении цены более чем на 30%).
 
 ## Запуск
 Находясь в папке проекта, запустите основной скрипт:
 ```bash
-python kaspi_tracker.py
+python kaspi_service.py
 ```
 
 После запуска выберите нужный режим работы в консоли:
@@ -60,9 +60,9 @@ python kaspi_tracker.py
 * **`2`** — интерактивный режим добавления товаров по ссылке с Kaspi.kz (по умолчанию используется `city_id = 710000000` — Астана). Для выхода введите любой другой символ.
 
 ## Структура проекта
-* `kaspi_tracker.py` — основной модуль парсинга, работы с БД и сравнения цен.
+* `kaspi_service.py` — основной модуль парсинга, работы с БД и сравнения цен.
 * `notifier.py` — модуль отправки уведомлений в Telegram о снижении цены.
-* `config.example.py` — шаблон файла конфигурации.
+* `config_example.py` — шаблон файла конфигурации.
 * `config.py` — рабочие настройки подключения к БД и Telegram (создаётся вручную, не хранится в репозитории).
 * `schema.sql` — SQL-скрипт для создания таблиц и индексов в PostgreSQL.
 * `requirements.txt` — список зависимостей проекта.
