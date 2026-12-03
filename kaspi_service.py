@@ -12,7 +12,8 @@ from config import Config
 # CONFIG
 CONNINFO = Config.CONN_URL
 DEBUG = Config.DEBUG_MODE
-PRICE_DROP_THRESHOLD = 0.7
+PRICE_DROP_THRESHOLD = 0.95
+AVG_PRICE_WINDOW = Config.AVG_PRICE_WINDOW
 
 # Needs for save actual price product_id
 price_cache = {}
@@ -92,9 +93,32 @@ def process_product(request_data, conn):
                     product_name=product_name,
                     old_price=prev_price,
                     new_price=product_price,
+                    avg_price=calculate_avg_price(db_product_id, AVG_PRICE_WINDOW, conn),
                     merchant_name=merchant_name,
                     referer_url=referer_url,
                 )
+
+# calculate average price (> 0) for 300 last (not include first) records 
+def calculate_avg_price(db_product_id, avg_price_window, conn) -> int:
+    sql = """
+    SELECT AVG(price)
+    FROM ( 
+        SELECT price 
+        FROM price_history
+        WHERE product_id = %s AND price > 0
+        ORDER BY recorded_at DESC
+        LIMIT %s
+    OFFSET 1
+    );
+"""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql, (db_product_id, avg_price_window,))
+            return int(cur.fetchone()[0])
+    except Exception:
+        conn.rollback()
+        logger.exception("Ошибка подсчета средней цены. product_id= %s", db_product_id)
+        return -1
 
 # compare old and new prices
 def compare_prices(db_product_id, product_id, new_price, conn) -> tuple[bool, int | None]: 
@@ -210,7 +234,11 @@ if __name__ == "__main__":
         print("Для выхода из программы введите любой символ")
         while True:
             answer = input("Cсылка:")
-            if answer[:16] == "https://kaspi.kz":
+            if (
+                answer.startswith("https://kaspi.kz") 
+                and answer[-9:].isdigit()
+                and answer[-12:-9] == "?c="
+                ):
                 add_product_in_table(answer)
                 continue
             break
