@@ -168,6 +168,12 @@ def get_info_about_product(session, url, headers, payload) -> tuple:
         merchant_name = product_info_raw["merchantName"]
         product_name = product_info_raw["title"]
         return (int(product_price), merchant_name, product_name)
+    except requests.exceptions.ConnectionError as exc:
+        if DEBUG:
+            logger.warning("Сетевая ошибка при запросе product_id=%s: %s", payload["id"], exc, exc_info=True)
+        else:
+            logger.warning("Сетевая ошибка при запросе product_id=%s: %s", payload["id"], exc.__class__.__name__)
+        return None, "connection_error", None
     except IndexError:
         logger.warning("Товара нет в наличии!")
         return (None, "not_available", None)
